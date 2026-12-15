@@ -1,0 +1,225 @@
+# nestjs-telescope
+
+A debug assistant for NestJS, in the spirit of Laravel Telescope. It records what your app does: each request with its payload, response, timing and who made it, the database queries it ran, exceptions, logs, jobs, mail, SMS and notifications. You read it all on a page served by your app at `/telescope`.
+
+- **Requests** with headers, payload, response, status, duration and the signed-in account. Copy any request as cURL.
+- **Queries** (Prisma), linked to the request that ran them. Statements that run again and again in one request are flagged as possible N+1.
+- **Exceptions**, grouped by kind, with the stack and the request that threw them.
+- **Logs**, **jobs**, **mail**, **SMS** and **notifications**, each linked to the request or job run that caused it.
+- **Filters and sorting**: status, method, duration, query count, account, area and platform; slowest first or most queries first.
+- **Live mode**, dark theme, and secrets hidden before anything is stored: passwords, tokens, cookies, card numbers.
+
+It is meant for development and QA servers. **It's off unless you switch it on.**
+
+## Install
+
+```bash
+npm install nestjs-telescope
+```
+
+Requires NestJS 10 or 11 on Express (`@nestjs/platform-express`) and Node 18 or later.
+
+## Set up
+
+**1. Import the module** in your root module:
+
+```ts
+import { TelescopeModule } from 'nestjs-telescope';
+
+@Module({
+  imports: [TelescopeModule.forRoot()],
+})
+export class AppModule {}
+```
+
+**2. Mount it** in `main.ts`, right after creating the app:
+
+```ts
+import { setupTelescope } from 'nestjs-telescope';
+
+const app = await NestFactory.create(AppModule);
+setupTelescope(app);
+```
+
+**3. Switch it on** in the environment of the servers that should record:
+
+```bash
+TELESCOPE_ENABLED=true
+```
+
+Open `http://localhost:3000/telescope/`. Without any sign-in set up, the page only opens from the machine the app runs on. See [Who can open it](#who-can-open-it).
+
+Entries are kept in memory by default: the latest 5000, gone on restart. To keep them in your database, see [Storage](#storage).
+
+## Record queries
+
+Extend your Prisma client:
+
+```ts
+import { PrismaClient } from '@prisma/client';
+import { telescopeQueries } from 'nestjs-telescope';
+
+export const prisma = new PrismaClient().$extends(telescopeQueries());
+```
+
+If your `PrismaService` extends `PrismaClient`, return the extended client from a provider instead:
+
+```ts
+@Module({
+  providers: [
+    {
+      provide: 'PRISMA',
+      useFactory: () => new PrismaClient().$extends(telescopeQueries()),
+    },
+  ],
+  exports: ['PRISMA'],
+})
+export class PrismaModule {}
+```
+
+Queries slower than `slowQueryMs` (100 ms by default) are marked slow.
+
+## Record logs
+
+```ts
+import { TelescopeLogger } from 'nestjs-telescope';
+
+const app = await NestFactory.create(AppModule, { bufferLogs: true });
+app.useLogger(new TelescopeLogger()); // or new TelescopeLogger(yourLogger)
+```
+
+`log`, `warn`, `error` and `fatal` lines are recorded, and every line is still passed on to the console, or to the logger you give it.
+
+## Record jobs
+
+Wrap a scheduled method, and its queries, logs and mail are grouped under one job run:
+
+```ts
+import { RecordJob } from 'nestjs-telescope';
+
+@Cron('0 * * * *')
+@RecordJob('sessions:purge-expired')
+async purgeExpired() { … }
+```
+
+Or call it directly: `await telescope.recordJob('reports:daily', () => this.sendReports())`. A failed run records the exception, and the error is still thrown.
+
+## Record mail, SMS and notifications
+
+Call these where your app sends them:
+
+```ts
+import { telescope } from 'nestjs-telescope';
+
+telescope.recordMail({ to, subject, html, text, from, sender: 'smtp' });
+telescope.recordMail({ to, subject, error }); // when sending failed
+telescope.recordSms({ to: '+201000000000', text, sender: 'twilio' });
+telescope.recordNotification({
+  to: `user #${user.id}`,
+  type: 'order.shipped',
+  channel: 'push',
+  data,
+});
+```
+
+## Exceptions
+
+Errors that turn into a 500 are recorded on their own: anything that isn't an `HttpException`, and `HttpException`s of 500 and up. Expected errors such as 404 and 422 are visible on their request. Record any other error with `telescope.recordException(error)`.
+
+## Who can open it
+
+Set up one way or both. Either one lets a visitor in.
+
+**A username and password.** Set them in the environment, or pass `basicAuth: { username, password }`:
+
+```bash
+TELESCOPE_USERNAME=dev
+TELESCOPE_PASSWORD=a-long-random-password
+```
+
+The page shows a **Sign in** button, and the browser asks for them.
+
+**Your own check.** Give `authorize` a function that gets the request and answers `true` to let it in, for example for admins with a permission:
+
+```ts
+TelescopeModule.forRootAsync({
+  imports: [AuthModule],
+  inject: [AuthService],
+  useFactory: (auth: AuthService) => ({
+    authorize: async (req) => {
+      const admin = await auth.adminFromBearer(req.headers.authorization);
+      return admin?.permissions.includes('telescope.view') ?? false;
+    },
+  }),
+});
+```
+
+The page sends `Authorization: Bearer <token>`. To open Telescope from your own admin panel without signing in again, link to it with the session token after `#`. That part of the address never reaches a server, and the page removes it at once:
+
+```
+https://api.example.com/telescope/#token=<the admin's token>
+```
+
+**Neither set up:** only requests from the same machine, with no proxy headers, may open it.
+
+## Storage
+
+The default `MemoryStorage` keeps the latest 5000 entries in the app's memory. Pass `new MemoryStorage(20000)` to keep more.
+
+To keep entries in your database with Prisma, copy the model from [`prisma/telescope.prisma`](prisma/telescope.prisma) into your `schema.prisma`, create a migration, and pass the client:
+
+```bash
+npx prisma migrate dev --name telescope
+```
+
+```ts
+import { PrismaStorage } from 'nestjs-telescope';
+
+TelescopeModule.forRootAsync({
+  inject: [PrismaService],
+  useFactory: (prisma: PrismaService) => ({
+    storage: new PrismaStorage(prisma),
+  }),
+});
+```
+
+The model uses no database-specific types, so it works on PostgreSQL, MySQL, SQL Server, SQLite and CockroachDB. Entries older than `pruneHours` (48 by default) are deleted every hour.
+
+For another database, implement the `TelescopeStorage` interface.
+
+## Options
+
+| Option          | Default                                        | What it does                                                                                    |
+| --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `enabled`       | `TELESCOPE_ENABLED === 'true'`                 | Records and serves the page only when true.                                                     |
+| `path`          | `telescope`                                    | Where the page is served. It sits outside your global prefix.                                   |
+| `storage`       | `new MemoryStorage()`                          | Where entries are kept.                                                                         |
+| `basicAuth`     | `TELESCOPE_USERNAME` and `TELESCOPE_PASSWORD`  | `{ username, password }`, or `false` to turn it off.                                            |
+| `authorize`     | none                                           | `(req) => boolean \| Promise<boolean>`: your own check.                                         |
+| `pruneHours`    | `48`                                           | How long entries are kept.                                                                      |
+| `slowQueryMs`   | `100`                                          | Queries at least this slow are marked slow.                                                     |
+| `appName`       | none                                           | Shown in the page's title.                                                                      |
+| `backLink`      | none                                           | `{ url, label }`: a link back to your admin panel, in the top bar.                              |
+| `ignorePaths`   | none                                           | Paths (prefixes) or regular expressions not to record, such as `['/health', /^\/docs/]`.        |
+| `hiddenKeys`    | none                                           | More body and query keys to hide, on top of passwords, tokens, secrets, card numbers and so on. |
+| `hiddenHeaders` | none                                           | More headers to hide, on top of `authorization`, `cookie`, `set-cookie`, `x-api-key` and so on. |
+| `actorOf`       | `req.user`                                     | `(req) => ({ type, id, label })`: who made the request.                                         |
+| `areaOf`        | none                                           | `(req) => string`: which part of the app a request belongs to, such as `admin` or `mobile`.     |
+| `clientHeaders` | `x-app-platform`/`x-platform`, `x-app-version` | Headers naming the client platform and version, for mobile apps.                                |
+
+By default the account comes from `req.user`, as Passport and most auth guards leave it: its `id`, `sub` or `_id`, its `type` if it has one, and its email or name as the label.
+
+## How it works
+
+- `setupTelescope` adds one middleware before all others. It times each request and keeps the response body. Everything recorded while the request runs is linked to it through `AsyncLocalStorage`.
+- Entries are written in batches after the response is sent, so recording doesn't slow your responses. A failed write never fails a request: it is reported on stderr at most once a minute.
+- The page and its API are plain Express handlers. Your global prefix, pipes, interceptors and response wrappers don't apply to them.
+- Every recorded value is shown as text, never as HTML. Mail HTML is shown in a sandboxed frame with scripts off.
+
+## Security
+
+Telescope records request bodies and responses. Keep it for development, QA and staging, not production, and always protect it with a password or your own check on a shared server. Secrets are hidden by key name before anything is stored; add your own with `hiddenKeys` and `hiddenHeaders`.
+
+## License
+
+MIT

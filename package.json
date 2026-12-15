@@ -1,0 +1,105 @@
+{
+  "name": "nestjs-telescope",
+  "version": "0.1.0",
+  "description": "A debug assistant for NestJS, in the spirit of Laravel Telescope: requests, exceptions, Prisma queries, logs, mail, SMS, notifications and scheduled jobs, on one live page.",
+  "keywords": [
+    "nestjs",
+    "nest",
+    "telescope",
+    "debug",
+    "debugger",
+    "inspector",
+    "prisma",
+    "request-logger",
+    "devtools"
+  ],
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "prisma",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "rimraf dist && tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"{src,test}/**/*.ts\" --max-warnings 0",
+    "format": "prettier --write \"{src,test,assets,scripts}/**/*.{ts,js,mjs,css,html}\" \"*.md\"",
+    "format:check": "prettier --check \"{src,test,assets,scripts}/**/*.{ts,js,mjs,css,html}\"",
+    "pretest": "node scripts/test-db.mjs && prisma generate --schema test/prisma/schema.prisma && prisma db push --schema test/prisma/schema.prisma --skip-generate",
+    "test": "jest --runInBand",
+    "test:cov": "npm test -- --coverage",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:cov",
+    "prepublishOnly": "npm run check && npm run build"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^10.0.0 || ^11.0.0",
+    "@nestjs/core": "^10.0.0 || ^11.0.0",
+    "reflect-metadata": "^0.1.13 || ^0.2.0",
+    "rxjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@nestjs/common": "^11.0.1",
+    "@nestjs/core": "^11.0.1",
+    "@nestjs/platform-express": "^11.0.1",
+    "@nestjs/testing": "^11.0.1",
+    "@prisma/client": "^6.19.3",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "@types/supertest": "^7.0.0",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-prettier": "^5.2.2",
+    "globals": "^17.0.0",
+    "jest": "^30.0.0",
+    "prettier": "^3.4.2",
+    "prisma": "^6.19.3",
+    "reflect-metadata": "^0.2.2",
+    "rimraf": "^6.0.1",
+    "rxjs": "^7.8.1",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "rootDir": ".",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/test"
+    ],
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.ts$": "ts-jest"
+    },
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/index.ts",
+      "!src/**/*.suite.ts"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "lines": 90,
+        "statements": 90,
+        "functions": 90,
+        "branches": 80
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bassemElgamal/nestjs-telescope.git"
+  },
+  "homepage": "https://github.com/bassemElgamal/nestjs-telescope#readme",
+  "bugs": {
+    "url": "https://github.com/bassemElgamal/nestjs-telescope/issues"
+  }
+}

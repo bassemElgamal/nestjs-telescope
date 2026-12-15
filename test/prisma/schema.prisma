@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./test.db"
+}
+
+model Thing {
+  id   Int    @id @default(autoincrement())
+  name String
+}
+
+model TelescopeEntry {
+  id         Int      @id @default(autoincrement())
+  /// Every entry of one request, or of one job run, shares its batch id.
+  batchId    String   @map("batch_id")
+  type       String
+  summary    String
+  /// Requests: the HTTP status.
+  status     Int?
+  /// Requests, queries and jobs: how long they took.
+  durationMs Float?   @map("duration_ms")
+  /// Requests and jobs: how many queries they ran.
+  queryCount Int?     @map("query_count")
+  method     String?
+  area       String?
+  platform   String?
+  actorType  String?  @map("actor_type")
+  actorId    String?  @map("actor_id")
+  content    Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([type, id])
+  @@index([type, durationMs])
+  @@index([batchId])
+  @@index([createdAt])
+  @@map("telescope_entries")
+}
