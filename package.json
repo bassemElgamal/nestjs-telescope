@@ -31,10 +31,11 @@
     "lint": "eslint \"{src,test}/**/*.ts\" --max-warnings 0",
     "format": "prettier --write \"{src,test,assets,scripts}/**/*.{ts,js,mjs,css,html}\" \"*.md\"",
     "format:check": "prettier --check \"{src,test,assets,scripts}/**/*.{ts,js,mjs,css,html}\"",
-    "pretest": "node scripts/test-db.mjs && prisma generate --schema test/prisma/schema.prisma && prisma db push --schema test/prisma/schema.prisma --skip-generate",
+    "test:db": "node scripts/test-db.mjs && prisma generate --schema test/prisma/schema.prisma && prisma db push --schema test/prisma/schema.prisma --skip-generate",
+    "pretest": "npm run test:db",
     "test": "jest --runInBand",
     "test:cov": "npm test -- --coverage",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:cov",
+    "check": "npm run test:db && npm run typecheck && npm run lint && npm run format:check && npm run test:cov",
     "prepublishOnly": "npm run check && npm run build"
   },
   "peerDependencies": {
