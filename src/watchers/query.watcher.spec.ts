@@ -146,9 +146,9 @@ describe('query watcher', () => {
 
   it('flags a query slower than the threshold', async () => {
     const now = jest
-      .spyOn(performance, 'now')
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(75.456);
+      .spyOn(process.hrtime, 'bigint')
+      .mockReturnValueOnce(0n)
+      .mockReturnValueOnce(75_456_000n);
     const { entries } = await recordInBatch({
       model: 'User',
       operation: 'count',

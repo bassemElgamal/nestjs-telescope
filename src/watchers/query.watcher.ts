@@ -39,9 +39,9 @@ export async function watchQuery(
   { model, operation, args, query }: Operation,
 ): Promise<unknown> {
   if (!telescope.isEnabled || model === OWN_MODEL) return query(args);
-  const started = performance.now();
+  const started = process.hrtime.bigint();
   const record = (error?: unknown) => {
-    const durationMs = round(performance.now() - started);
+    const durationMs = round(Number(process.hrtime.bigint() - started) / 1e6);
     const sql = rawSql(operation, args);
     const redactor = telescope.redactor;
     telescope.record(
