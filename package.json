@@ -1,6 +1,6 @@
 {
   "name": "@basemmohamed97/nestjs-telescope",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A debug assistant for NestJS, in the spirit of Laravel Telescope: requests, exceptions, Prisma queries, logs, mail, SMS, notifications and scheduled jobs, on one live page.",
   "keywords": [
     "nestjs",

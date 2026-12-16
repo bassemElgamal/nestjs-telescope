@@ -256,6 +256,23 @@ describe('request watcher', () => {
     expect(entries.map((entry) => entry.summary)).toEqual(['GET /healthy']);
   });
 
+  it("doesn't record what an ignored request runs, before or after the body parser", async () => {
+    const app = express();
+    app.use(watchRequests(telescope, options({ ignorePaths: ['/health'] })));
+    app.use((req, _res, next) => {
+      telescope.record('query', 'SELECT 1 before the body parser', {});
+      next();
+    });
+    app.use(express.json());
+    app.use((req, res) => {
+      telescope.record('query', 'SELECT 1 after the body parser', {});
+      res.json({});
+    });
+    await request(app).post('/health').send({ deep: true }).expect(200);
+    await request(app).post('/telescope/api/entries').send({}).expect(200);
+    expect(await recorded()).toEqual([]);
+  });
+
   it('records nothing while Telescope is off', async () => {
     telescope.configure({ enabled: false });
     await request(appWith((req, res) => res.json({}))).get('/things/1');

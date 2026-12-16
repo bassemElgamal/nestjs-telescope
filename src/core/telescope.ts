@@ -44,6 +44,8 @@ export interface Batch {
   /** Every query it ran, kept or not, and their total time. */
   queries: number;
   queryMs: number;
+  /** Nothing run inside a muted batch is recorded. */
+  muted?: boolean;
 }
 
 /** The entry a batch is about: the request, or the job run. */
@@ -118,6 +120,8 @@ export class Telescope {
   private timer?: NodeJS.Timeout;
   private readonly pending = new Set<Promise<void>>();
   private lastReportAt = 0;
+  /** Errors already recorded, so an error passed on twice is kept once. */
+  private readonly recordedErrors = new WeakSet<object>();
   redactor = new Redactor();
   slowQueryMs = 100;
 
@@ -147,6 +151,19 @@ export class Telescope {
     return this.storage.run(batch, fn);
   }
 
+  /**
+   * A batch that records nothing: for requests that are not recorded, so
+   * their queries and logs aren't recorded on their own either.
+   */
+  mutedBatch(): Batch {
+    return { ...this.startBatch(), muted: true };
+  }
+
+  /** Runs `fn` with nothing recorded, such as Telescope reading its own entries. */
+  mute<T>(fn: () => T): T {
+    return this.run(this.mutedBatch(), fn);
+  }
+
   /** The batch of the request or job running now, if any. */
   currentBatch(): Batch | undefined {
     return this.storage.getStore();
@@ -161,6 +178,7 @@ export class Telescope {
     if (!this.enabled) return;
     try {
       const batch = this.storage.getStore();
+      if (batch?.muted) return;
       const entry = this.entry(batch?.id ?? randomUUID(), type, summary, {
         content,
         meta,
@@ -179,7 +197,16 @@ export class Telescope {
     }
   }
 
+  /**
+   * Records an error with its stack. The same error object is recorded once,
+   * so the interceptor and your own exception filter can both pass it on.
+   */
   recordException(exception: unknown): void {
+    if (!this.enabled) return;
+    if (typeof exception === 'object' && exception !== null) {
+      if (this.recordedErrors.has(exception)) return;
+      this.recordedErrors.add(exception);
+    }
     const error =
       exception instanceof Error ? exception : new Error(String(exception));
     this.record('exception', `${error.name}: ${error.message}`, {

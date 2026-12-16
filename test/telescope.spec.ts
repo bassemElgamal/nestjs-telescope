@@ -307,11 +307,27 @@ describe('Telescope in a Nest app', () => {
         enabled: true,
         storage: new MemoryStorage(),
         basicAuth: false,
-        authorize: (req) => {
+        authorize: async (req) => {
+          // A real check reads the database: Telescope doesn't record that.
+          await prisma.thing.count();
           if (req.headers.authorization === 'Bearer boom') throw new Error('x');
           return req.headers.authorization === 'Bearer admin';
         },
       });
+      await settle(); // the prune job that runs at startup
+    });
+
+    it("doesn't record the queries your check runs", async () => {
+      const server = app.getHttpServer() as never;
+      await request(server)
+        .get('/telescope/api/counts')
+        .set('Authorization', 'Bearer admin')
+        .expect(200);
+      await settle();
+      const counts = await request(server)
+        .get('/telescope/api/counts')
+        .set('Authorization', 'Bearer admin');
+      expect(dataOf(counts)).toEqual({ job: 1 });
     });
 
     it('lets in whoever your check allows', async () => {
@@ -349,6 +365,26 @@ describe('Telescope in a Nest app', () => {
         .get('/debug/api/counts')
         .set('X-Forwarded-For', '203.0.113.9')
         .expect(401);
+    });
+  });
+
+  describe('with recordExceptions off', () => {
+    beforeEach(async () => {
+      app = await appWith({
+        enabled: true,
+        basicAuth: false,
+        recordExceptions: false,
+      });
+    });
+
+    it('leaves exceptions to your own filter', async () => {
+      const server = app.getHttpServer() as never;
+      await request(server).get('/api/things/broken').expect(500);
+      await settle();
+      const counts = await request(server).get('/telescope/api/counts');
+      const byType = dataOf<Record<string, number>>(counts);
+      expect(byType.request).toBe(1);
+      expect(byType.exception).toBeUndefined();
     });
   });
 

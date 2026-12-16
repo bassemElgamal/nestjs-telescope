@@ -220,6 +220,44 @@ describe('Telescope', () => {
     });
   });
 
+  it('records nothing run inside mute(), and records again after it', () => {
+    const outside = telescope.startBatch();
+    telescope.run(outside, () => {
+      const result = telescope.mute(() => {
+        telescope.record('query', 'muted', {});
+        telescope.recordException(new Error('muted'));
+        return 'done';
+      });
+      expect(result).toBe('done');
+      telescope.record('log', 'kept', {});
+    });
+    expect(outside.entries.map((entry) => entry.summary)).toEqual(['kept']);
+  });
+
+  it('records the same error once, however often it is passed on', () => {
+    const error = new Error('db down');
+    const batch = telescope.startBatch();
+    telescope.run(batch, () => {
+      telescope.recordException(error);
+      telescope.recordException(error);
+      telescope.recordException(new Error('db down'));
+    });
+    expect(batch.entries.map((entry) => entry.type)).toEqual([
+      'exception',
+      'exception',
+    ]);
+  });
+
+  it('records no exception while it is off', () => {
+    telescope.configure({ enabled: false });
+    const batch = telescope.startBatch();
+    const error = new Error('early');
+    telescope.run(batch, () => telescope.recordException(error));
+    telescope.configure({ enabled: true });
+    telescope.run(batch, () => telescope.recordException(error));
+    expect(batch.entries).toHaveLength(1);
+  });
+
   it('records a thrown value that is not an Error', () => {
     const batch = telescope.startBatch();
     telescope.run(batch, () => telescope.recordException('plain text'));

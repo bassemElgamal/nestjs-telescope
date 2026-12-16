@@ -20,6 +20,7 @@ describe('resolveOptions', () => {
       path: 'telescope',
       pruneHours: 48,
       slowQueryMs: 100,
+      recordExceptions: true,
       basicAuth: null,
       clientHeaders: {
         platform: ['x-app-platform', 'x-platform'],

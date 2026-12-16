@@ -18,6 +18,7 @@ export function resolveOptions(
     storage: options.storage ?? new MemoryStorage(),
     pruneHours: options.pruneHours ?? 48,
     slowQueryMs: options.slowQueryMs ?? 100,
+    recordExceptions: options.recordExceptions ?? true,
     basicAuth:
       options.basicAuth === false ? null : (options.basicAuth ?? fromEnv),
     clientHeaders: {

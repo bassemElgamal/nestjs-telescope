@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { round, type Telescope } from '../core/telescope';
+import { round, type Batch, type Telescope } from '../core/telescope';
 import type { TelescopeActor, TelescopeOptions } from '../options';
 
 interface UploadedFile {
@@ -42,6 +42,17 @@ export function isIgnoredPath(
 }
 
 /**
+ * The body parser goes on from the request stream's events, which run
+ * outside the request's batch. Emitting them inside it keeps the handler's
+ * queries and logs linked to the request.
+ */
+function keepInBatch(req: Request, telescope: Telescope, batch: Batch): void {
+  const emit = req.emit.bind(req) as (...args: unknown[]) => boolean;
+  req.emit = ((...args: unknown[]) =>
+    telescope.run(batch, () => emit(...args))) as typeof req.emit;
+}
+
+/**
  * The first middleware: starts the request's batch, keeps the body the app
  * sends, and records the request when the response ends.
  */
@@ -50,18 +61,19 @@ export function watchRequests(
   options: RequestWatcherOptions,
 ) {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (!telescope.isEnabled || isIgnoredPath(req.path, options)) return next();
+    if (!telescope.isEnabled) return next();
+    if (isIgnoredPath(req.path, options)) {
+      // Nothing an ignored request does is recorded: not its queries or logs
+      // either, such as a health check's or Telescope's own sign-in check.
+      const muted = telescope.mutedBatch();
+      keepInBatch(req, telescope, muted);
+      return telescope.run(muted, next);
+    }
     const batch = telescope.startBatch();
     const startedAt = new Date();
     const started = process.hrtime.bigint();
     let body: unknown;
-
-    // The body parser goes on from the request stream's events, which run
-    // outside this request's batch. Emitting them inside it keeps queries
-    // and logs of the handler linked to the request.
-    const emit = req.emit.bind(req) as (...args: unknown[]) => boolean;
-    req.emit = ((...args: unknown[]) =>
-      telescope.run(batch, () => emit(...args))) as typeof req.emit;
+    keepInBatch(req, telescope, batch);
 
     const json = res.json.bind(res);
     res.json = (value: unknown) => {

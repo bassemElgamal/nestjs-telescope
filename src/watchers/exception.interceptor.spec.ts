@@ -50,6 +50,27 @@ describe('TelescopeExceptionInterceptor', () => {
     expect(recordException).not.toHaveBeenCalled();
   });
 
+  it('records nothing with recordExceptions off', async () => {
+    const off = new TelescopeExceptionInterceptor({ recordExceptions: false });
+    const error = new Error('db down');
+    await expect(
+      lastValueFrom(off.intercept(context, handler(error))),
+    ).rejects.toBe(error);
+    await expect(
+      lastValueFrom(off.intercept(context, handler())),
+    ).resolves.toBe('ok');
+    expect(recordException).not.toHaveBeenCalled();
+  });
+
+  it('records with recordExceptions on', async () => {
+    const on = new TelescopeExceptionInterceptor({ recordExceptions: true });
+    const error = new Error('db down');
+    await expect(
+      lastValueFrom(on.intercept(context, handler(error))),
+    ).rejects.toBe(error);
+    expect(recordException).toHaveBeenCalledWith(error);
+  });
+
   it('knows which errors are server errors', () => {
     expect(isServerError(new Error('x'))).toBe(true);
     expect(isServerError('text')).toBe(true);

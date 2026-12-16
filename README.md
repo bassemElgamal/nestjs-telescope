@@ -124,7 +124,9 @@ telescope.recordNotification({
 
 ## Exceptions
 
-Errors that turn into a 500 are recorded on their own: anything that isn't an `HttpException`, and `HttpException`s of 500 and up. Expected errors such as 404 and 422 are visible on their request. Record any other error with `telescope.recordException(error)`.
+Errors that turn into a 500 are recorded on their own: anything that isn't an `HttpException`, and `HttpException`s of 500 and up. Expected errors such as 404 and 422 are visible on their request. Record any other error with `telescope.recordException(error)`. The same error object is recorded once, so recording it in your own exception filter too doesn't make a second entry.
+
+If your exception filter turns some errors into 4xx answers (a database "not found" into a 404, for example), let the filter decide: pass `recordExceptions: false` and call `telescope.recordException(error)` in the filter for the ones that become a 500. The filter also sees errors thrown by guards and middleware, which the interceptor doesn't.
 
 ## Who can open it
 
@@ -189,29 +191,30 @@ For another database, implement the `TelescopeStorage` interface.
 
 ## Options
 
-| Option          | Default                                        | What it does                                                                                    |
-| --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `enabled`       | `TELESCOPE_ENABLED === 'true'`                 | Records and serves the page only when true.                                                     |
-| `path`          | `telescope`                                    | Where the page is served. It sits outside your global prefix.                                   |
-| `storage`       | `new MemoryStorage()`                          | Where entries are kept.                                                                         |
-| `basicAuth`     | `TELESCOPE_USERNAME` and `TELESCOPE_PASSWORD`  | `{ username, password }`, or `false` to turn it off.                                            |
-| `authorize`     | none                                           | `(req) => boolean \| Promise<boolean>`: your own check.                                         |
-| `pruneHours`    | `48`                                           | How long entries are kept.                                                                      |
-| `slowQueryMs`   | `100`                                          | Queries at least this slow are marked slow.                                                     |
-| `appName`       | none                                           | Shown in the page's title.                                                                      |
-| `backLink`      | none                                           | `{ url, label }`: a link back to your admin panel, in the top bar.                              |
-| `ignorePaths`   | none                                           | Paths (prefixes) or regular expressions not to record, such as `['/health', /^\/docs/]`.        |
-| `hiddenKeys`    | none                                           | More body and query keys to hide, on top of passwords, tokens, secrets, card numbers and so on. |
-| `hiddenHeaders` | none                                           | More headers to hide, on top of `authorization`, `cookie`, `set-cookie`, `x-api-key` and so on. |
-| `actorOf`       | `req.user`                                     | `(req) => ({ type, id, label })`: who made the request.                                         |
-| `areaOf`        | none                                           | `(req) => string`: which part of the app a request belongs to, such as `admin` or `mobile`.     |
-| `clientHeaders` | `x-app-platform`/`x-platform`, `x-app-version` | Headers naming the client platform and version, for mobile apps.                                |
+| Option             | Default                                        | What it does                                                                                     |
+| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `enabled`          | `TELESCOPE_ENABLED === 'true'`                 | Records and serves the page only when true.                                                      |
+| `path`             | `telescope`                                    | Where the page is served. It sits outside your global prefix.                                    |
+| `storage`          | `new MemoryStorage()`                          | Where entries are kept.                                                                          |
+| `basicAuth`        | `TELESCOPE_USERNAME` and `TELESCOPE_PASSWORD`  | `{ username, password }`, or `false` to turn it off.                                             |
+| `authorize`        | none                                           | `(req) => boolean \| Promise<boolean>`: your own check.                                          |
+| `recordExceptions` | `true`                                         | Records errors that become a 500. `false` to record them from your own exception filter instead. |
+| `pruneHours`       | `48`                                           | How long entries are kept.                                                                       |
+| `slowQueryMs`      | `100`                                          | Queries at least this slow are marked slow.                                                      |
+| `appName`          | none                                           | Shown in the page's title.                                                                       |
+| `backLink`         | none                                           | `{ url, label }`: a link back to your admin panel, in the top bar.                               |
+| `ignorePaths`      | none                                           | Paths (prefixes) or regular expressions not to record, such as `['/health', /^\/docs/]`.         |
+| `hiddenKeys`       | none                                           | More body and query keys to hide, on top of passwords, tokens, secrets, card numbers and so on.  |
+| `hiddenHeaders`    | none                                           | More headers to hide, on top of `authorization`, `cookie`, `set-cookie`, `x-api-key` and so on.  |
+| `actorOf`          | `req.user`                                     | `(req) => ({ type, id, label })`: who made the request.                                          |
+| `areaOf`           | none                                           | `(req) => string`: which part of the app a request belongs to, such as `admin` or `mobile`.      |
+| `clientHeaders`    | `x-app-platform`/`x-platform`, `x-app-version` | Headers naming the client platform and version, for mobile apps.                                 |
 
 By default the account comes from `req.user`, as Passport and most auth guards leave it: its `id`, `sub` or `_id`, its `type` if it has one, and its email or name as the label.
 
 ## How it works
 
-- `setupTelescope` adds one middleware before all others. It times each request and keeps the response body. Everything recorded while the request runs is linked to it through `AsyncLocalStorage`.
+- `setupTelescope` adds one middleware before all others. It times each request and keeps the response body. Everything recorded while the request runs is linked to it through `AsyncLocalStorage`. Nothing a request to an ignored path runs is recorded, not even its queries and logs: a health check's `SELECT 1`, or the queries your `authorize` check runs, stay out.
 - Entries are written in batches after the response is sent, so recording doesn't slow your responses. A failed write never fails a request: it is reported on stderr at most once a minute.
 - The page and its API are plain Express handlers. Your global prefix, pipes, interceptors and response wrappers don't apply to them.
 - Every recorded value is shown as text, never as HTML. Mail HTML is shown in a sandboxed frame with scripts off.

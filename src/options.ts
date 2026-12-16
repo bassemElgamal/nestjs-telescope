@@ -40,6 +40,14 @@ export interface TelescopeOptions {
    */
   basicAuth?: { username: string; password: string } | false;
 
+  /**
+   * Records the errors your handlers throw that become a 500. Default true.
+   * Set it to false when your own exception filter decides what is a server
+   * error and calls `telescope.recordException(error)` itself, for example
+   * because it turns some errors into 404s.
+   */
+  recordExceptions?: boolean;
+
   /** Entries older than this are deleted every hour. Default 48. */
   pruneHours?: number;
   /** Queries from this many ms are marked slow. Default 100. */
@@ -78,7 +86,12 @@ export interface TelescopeOptions {
 export interface ResolvedOptions extends Required<
   Pick<
     TelescopeOptions,
-    'enabled' | 'path' | 'storage' | 'pruneHours' | 'slowQueryMs'
+    | 'enabled'
+    | 'path'
+    | 'storage'
+    | 'pruneHours'
+    | 'slowQueryMs'
+    | 'recordExceptions'
   >
 > {
   raw: TelescopeOptions;
