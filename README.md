@@ -1,4 +1,4 @@
-# nestjs-telescope
+# @basemmohamed97/nestjs-telescope
 
 A debug assistant for NestJS, in the spirit of Laravel Telescope. It records what your app does: each request with its payload, response, timing and who made it, the database queries it ran, exceptions, logs, jobs, mail, SMS and notifications. You read it all on a page served by your app at `/telescope`.
 
@@ -14,7 +14,7 @@ It is meant for development and QA servers. **It's off unless you switch it on.*
 ## Install
 
 ```bash
-npm install nestjs-telescope
+npm install @basemmohamed97/nestjs-telescope
 ```
 
 Requires NestJS 10 or 11 on Express (`@nestjs/platform-express`) and Node 18 or later.
@@ -24,7 +24,7 @@ Requires NestJS 10 or 11 on Express (`@nestjs/platform-express`) and Node 18 or 
 **1. Import the module** in your root module:
 
 ```ts
-import { TelescopeModule } from 'nestjs-telescope';
+import { TelescopeModule } from '@basemmohamed97/nestjs-telescope';
 
 @Module({
   imports: [TelescopeModule.forRoot()],
@@ -35,7 +35,7 @@ export class AppModule {}
 **2. Mount it** in `main.ts`, right after creating the app:
 
 ```ts
-import { setupTelescope } from 'nestjs-telescope';
+import { setupTelescope } from '@basemmohamed97/nestjs-telescope';
 
 const app = await NestFactory.create(AppModule);
 setupTelescope(app);
@@ -57,7 +57,7 @@ Extend your Prisma client:
 
 ```ts
 import { PrismaClient } from '@prisma/client';
-import { telescopeQueries } from 'nestjs-telescope';
+import { telescopeQueries } from '@basemmohamed97/nestjs-telescope';
 
 export const prisma = new PrismaClient().$extends(telescopeQueries());
 ```
@@ -82,7 +82,7 @@ Queries slower than `slowQueryMs` (100 ms by default) are marked slow.
 ## Record logs
 
 ```ts
-import { TelescopeLogger } from 'nestjs-telescope';
+import { TelescopeLogger } from '@basemmohamed97/nestjs-telescope';
 
 const app = await NestFactory.create(AppModule, { bufferLogs: true });
 app.useLogger(new TelescopeLogger()); // or new TelescopeLogger(yourLogger)
@@ -95,7 +95,7 @@ app.useLogger(new TelescopeLogger()); // or new TelescopeLogger(yourLogger)
 Wrap a scheduled method, and its queries, logs and mail are grouped under one job run:
 
 ```ts
-import { RecordJob } from 'nestjs-telescope';
+import { RecordJob } from '@basemmohamed97/nestjs-telescope';
 
 @Cron('0 * * * *')
 @RecordJob('sessions:purge-expired')
@@ -109,7 +109,7 @@ Or call it directly: `await telescope.recordJob('reports:daily', () => this.send
 Call these where your app sends them:
 
 ```ts
-import { telescope } from 'nestjs-telescope';
+import { telescope } from '@basemmohamed97/nestjs-telescope';
 
 telescope.recordMail({ to, subject, html, text, from, sender: 'smtp' });
 telescope.recordMail({ to, subject, error }); // when sending failed
@@ -173,7 +173,7 @@ npx prisma migrate dev --name telescope
 ```
 
 ```ts
-import { PrismaStorage } from 'nestjs-telescope';
+import { PrismaStorage } from '@basemmohamed97/nestjs-telescope';
 
 TelescopeModule.forRootAsync({
   inject: [PrismaService],

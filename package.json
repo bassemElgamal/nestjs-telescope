@@ -1,5 +1,5 @@
 {
-  "name": "nestjs-telescope",
+  "name": "@basemmohamed97/nestjs-telescope",
   "version": "0.1.0",
   "description": "A debug assistant for NestJS, in the spirit of Laravel Telescope: requests, exceptions, Prisma queries, logs, mail, SMS, notifications and scheduled jobs, on one live page.",
   "keywords": [
@@ -102,5 +102,8 @@
   "homepage": "https://github.com/bassemElgamal/nestjs-telescope#readme",
   "bugs": {
     "url": "https://github.com/bassemElgamal/nestjs-telescope/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

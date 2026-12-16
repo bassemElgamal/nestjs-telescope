@@ -35,7 +35,7 @@ const ORDER: Record<ListQuery['sort'], object[]> = {
 
 /**
  * Keeps entries in your database through Prisma. Add the `TelescopeEntry`
- * model from `node_modules/nestjs-telescope/prisma/telescope.prisma` to your
+ * model from `node_modules/@basemmohamed97/nestjs-telescope/prisma/telescope.prisma` to your
  * schema and run a migration first.
  */
 export class PrismaStorage implements TelescopeStorage {

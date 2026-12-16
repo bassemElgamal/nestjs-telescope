@@ -20,13 +20,13 @@ export function setupTelescope(app: INestApplication): void {
     service = app.get(TelescopeService);
   } catch {
     throw new Error(
-      'nestjs-telescope: import TelescopeModule.forRoot() in your root module before calling setupTelescope(app).',
+      '@basemmohamed97/nestjs-telescope: import TelescopeModule.forRoot() in your root module before calling setupTelescope(app).',
     );
   }
   const type = app.getHttpAdapter().getType();
   if (type !== 'express') {
     throw new Error(
-      `nestjs-telescope works with @nestjs/platform-express; this app uses ${type}.`,
+      `@basemmohamed97/nestjs-telescope works with @nestjs/platform-express; this app uses ${type}.`,
     );
   }
   const { options } = service;
