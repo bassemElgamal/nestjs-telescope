@@ -234,6 +234,48 @@ describe('Telescope', () => {
     expect(outside.entries.map((entry) => entry.summary)).toEqual(['kept']);
   });
 
+  it('records into the batch given, or outside every batch, with runIn()', async () => {
+    const mine = telescope.startBatch();
+    const other = telescope.startBatch();
+    telescope.run(other, () => {
+      telescope.runIn(mine, () => telescope.record('http', 'mine', {}));
+      telescope.runIn(undefined, () => telescope.record('http', 'alone', {}));
+    });
+    await telescope.drain();
+
+    expect(mine.entries.map((entry) => entry.summary)).toEqual(['mine']);
+    expect(other.entries).toEqual([]);
+    expect(written.flat().map((entry) => entry.summary)).toEqual(['alone']);
+  });
+
+  it('records nothing its writer does, so a write never records another', async () => {
+    telescope.configure({
+      enabled: true,
+      writer: async (entries) => {
+        written.push(entries);
+        await Promise.resolve();
+        telescope.record('http', 'the storage calling out', {});
+      },
+    });
+    telescope.closeBatch(telescope.startBatch(), request());
+    await telescope.drain();
+    await new Promise((resolve) => setTimeout(resolve, FLUSH_DELAY_MS + 50));
+    await telescope.drain();
+
+    expect(written.flat().map((entry) => entry.summary)).toEqual(['GET /x']);
+  });
+
+  it('reports a watcher failure on stderr with reportError()', () => {
+    const stderr = jest
+      .spyOn(process.stderr, 'write')
+      .mockImplementation(() => true);
+    telescope.reportError(new Error('watcher broke'));
+    expect(stderr).toHaveBeenCalledWith(
+      '[Telescope] could not record: watcher broke\n',
+    );
+    stderr.mockRestore();
+  });
+
   it('records the same error once, however often it is passed on', () => {
     const error = new Error('db down');
     const batch = telescope.startBatch();

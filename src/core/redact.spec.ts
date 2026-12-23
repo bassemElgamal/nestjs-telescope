@@ -106,6 +106,28 @@ describe('redactHeaders', () => {
   });
 });
 
+describe('redactHeaders, for API keys', () => {
+  it('hides the API-key headers services use, and any header named like a secret', () => {
+    expect(
+      redactHeaders({
+        'x-goog-api-key': 'k',
+        'Ocp-Apim-Subscription-Key': 'k',
+        'x-access-token': 't',
+        'api-key': 'k',
+        token: 't',
+        'content-type': 'application/json',
+      }),
+    ).toEqual({
+      'x-goog-api-key': HIDDEN,
+      'Ocp-Apim-Subscription-Key': HIDDEN,
+      'x-access-token': HIDDEN,
+      'api-key': HIDDEN,
+      token: HIDDEN,
+      'content-type': 'application/json',
+    });
+  });
+});
+
 describe('redactLimited', () => {
   it('keeps a value that fits', () => {
     expect(redactLimited({ a: 1, password: 'x' })).toEqual({

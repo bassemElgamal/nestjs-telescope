@@ -1,9 +1,10 @@
 # @basemmohamed97/nestjs-telescope
 
-A debug assistant for NestJS, in the spirit of Laravel Telescope. It records what your app does: each request with its payload, response, timing and who made it, the database queries it ran, exceptions, logs, jobs, mail, SMS and notifications. You read it all on a page served by your app at `/telescope`.
+A debug assistant for NestJS, in the spirit of Laravel Telescope. It records what your app does: each request with its payload, response, timing and who made it, the database queries it ran, the HTTP calls it made, exceptions, logs, jobs, mail, SMS and notifications. You read it all on a page served by your app at `/telescope`.
 
 - **Requests** with headers, payload, response, status, duration and the signed-in account. Copy any request as cURL.
 - **Queries** (Prisma), linked to the request that ran them. Statements that run again and again in one request are flagged as possible N+1.
+- **HTTP calls** your app makes with `fetch`, axios or `http`: method, URL, status, duration and error, linked to the request or job that made them. Nothing to wrap.
 - **Exceptions**, grouped by kind, with the stack and the request that threw them.
 - **Logs**, **jobs**, **mail**, **SMS** and **notifications**, each linked to the request or job run that caused it.
 - **Filters and sorting**: status, method, duration, query count, account, area and platform; slowest first or most queries first.
@@ -122,6 +123,16 @@ telescope.recordNotification({
 });
 ```
 
+## HTTP calls
+
+Calls your app makes are recorded without any setup: global `fetch`, and `http` or `https` requests, which axios, got and most SDKs use underneath. Telescope listens on Node's diagnostics channels, so no client is wrapped or patched. Each call shows its method, URL, status, duration, request and response headers, and the error when it got no response (refused, timed out, DNS failure). It is linked to the request or job that made it.
+
+- A call is recorded when its response headers arrive, so its duration is the time to the response. A call that fails before that is recorded with why.
+- The `Authorization` header, API-key headers and secret query values such as `?token=` or `?api_key=` are hidden, with the same rules as request bodies. Bodies aren't recorded.
+- Calls from this machine to the app's own port, such as your e2e tests calling the app, are recorded as requests only.
+- Leave noisy hosts out with `ignoreHosts: ['metrics.internal', /\/health$/]`, or turn it off with `recordHttpClient: false`.
+- HTTP/2 calls aren't published by Node, so they aren't recorded. firebase-admin's push messages are one example.
+
 ## Exceptions
 
 Errors that turn into a 500 are recorded on their own: anything that isn't an `HttpException`, and `HttpException`s of 500 and up. Expected errors such as 404 and 422 are visible on their request. Record any other error with `telescope.recordException(error)`. The same error object is recorded once, so recording it in your own exception filter too doesn't make a second entry.
@@ -191,30 +202,33 @@ For another database, implement the `TelescopeStorage` interface.
 
 ## Options
 
-| Option             | Default                                        | What it does                                                                                     |
-| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `enabled`          | `TELESCOPE_ENABLED === 'true'`                 | Records and serves the page only when true.                                                      |
-| `path`             | `telescope`                                    | Where the page is served. It sits outside your global prefix.                                    |
-| `storage`          | `new MemoryStorage()`                          | Where entries are kept.                                                                          |
-| `basicAuth`        | `TELESCOPE_USERNAME` and `TELESCOPE_PASSWORD`  | `{ username, password }`, or `false` to turn it off.                                             |
-| `authorize`        | none                                           | `(req) => boolean \| Promise<boolean>`: your own check.                                          |
-| `recordExceptions` | `true`                                         | Records errors that become a 500. `false` to record them from your own exception filter instead. |
-| `pruneHours`       | `48`                                           | How long entries are kept.                                                                       |
-| `slowQueryMs`      | `100`                                          | Queries at least this slow are marked slow.                                                      |
-| `appName`          | none                                           | Shown in the page's title.                                                                       |
-| `backLink`         | none                                           | `{ url, label }`: a link back to your admin panel, in the top bar.                               |
-| `ignorePaths`      | none                                           | Paths (prefixes) or regular expressions not to record, such as `['/health', /^\/docs/]`.         |
-| `hiddenKeys`       | none                                           | More body and query keys to hide, on top of passwords, tokens, secrets, card numbers and so on.  |
-| `hiddenHeaders`    | none                                           | More headers to hide, on top of `authorization`, `cookie`, `set-cookie`, `x-api-key` and so on.  |
-| `actorOf`          | `req.user`                                     | `(req) => ({ type, id, label })`: who made the request.                                          |
-| `areaOf`           | none                                           | `(req) => string`: which part of the app a request belongs to, such as `admin` or `mobile`.      |
-| `clientHeaders`    | `x-app-platform`/`x-platform`, `x-app-version` | Headers naming the client platform and version, for mobile apps.                                 |
+| Option             | Default                                        | What it does                                                                                        |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `enabled`          | `TELESCOPE_ENABLED === 'true'`                 | Records and serves the page only when true.                                                         |
+| `path`             | `telescope`                                    | Where the page is served. It sits outside your global prefix.                                       |
+| `storage`          | `new MemoryStorage()`                          | Where entries are kept.                                                                             |
+| `basicAuth`        | `TELESCOPE_USERNAME` and `TELESCOPE_PASSWORD`  | `{ username, password }`, or `false` to turn it off.                                                |
+| `authorize`        | none                                           | `(req) => boolean \| Promise<boolean>`: your own check.                                             |
+| `recordExceptions` | `true`                                         | Records errors that become a 500. `false` to record them from your own exception filter instead.    |
+| `recordHttpClient` | `true`                                         | Records the HTTP calls your app makes. `false` to turn it off.                                      |
+| `ignoreHosts`      | none                                           | Hosts not to record calls to: a host name, `host:port`, or a regular expression tested on the URL.  |
+| `pruneHours`       | `48`                                           | How long entries are kept.                                                                          |
+| `slowQueryMs`      | `100`                                          | Queries at least this slow are marked slow.                                                         |
+| `appName`          | none                                           | Shown in the page's title.                                                                          |
+| `backLink`         | none                                           | `{ url, label }`: a link back to your admin panel, in the top bar.                                  |
+| `ignorePaths`      | none                                           | Paths (prefixes) or regular expressions not to record, such as `['/health', /^\/docs/]`.            |
+| `hiddenKeys`       | none                                           | More body and query keys to hide, on top of passwords, tokens, secrets, card numbers and so on.     |
+| `hiddenHeaders`    | none                                           | More headers to hide, on top of `authorization`, `cookie`, `x-api-key` and any named like a secret. |
+| `actorOf`          | `req.user`                                     | `(req) => ({ type, id, label })`: who made the request.                                             |
+| `areaOf`           | none                                           | `(req) => string`: which part of the app a request belongs to, such as `admin` or `mobile`.         |
+| `clientHeaders`    | `x-app-platform`/`x-platform`, `x-app-version` | Headers naming the client platform and version, for mobile apps.                                    |
 
 By default the account comes from `req.user`, as Passport and most auth guards leave it: its `id`, `sub` or `_id`, its `type` if it has one, and its email or name as the label.
 
 ## How it works
 
 - `setupTelescope` adds one middleware before all others. It times each request and keeps the response body. Everything recorded while the request runs is linked to it through `AsyncLocalStorage`. Nothing a request to an ignored path runs is recorded, not even its queries and logs: a health check's `SELECT 1`, or the queries your `authorize` check runs, stay out.
+- HTTP calls are seen through Node's `diagnostics_channel` (`undici:request:*` for `fetch`, `http.client.*` for `http`). The call is linked to the batch that was running when it started, even when its response arrives on a connection another request opened.
 - Entries are written in batches after the response is sent, so recording doesn't slow your responses. A failed write never fails a request: it is reported on stderr at most once a minute.
 - The page and its API are plain Express handlers. Your global prefix, pipes, interceptors and response wrappers don't apply to them.
 - Every recorded value is shown as text, never as HTML. Mail HTML is shown in a sandboxed frame with scripts off.

@@ -48,6 +48,18 @@ export interface TelescopeOptions {
    */
   recordExceptions?: boolean;
 
+  /**
+   * Records the HTTP calls your app makes with `fetch`, `http` or `https`
+   * (axios, got and most SDKs use these): method, URL, status, duration
+   * and error, with secret headers and query values hidden. Default true.
+   */
+  recordHttpClient?: boolean;
+  /**
+   * Hosts whose calls are not recorded. A string matches the host name, or
+   * the host and port; a RegExp is tested against the whole URL.
+   */
+  ignoreHosts?: (string | RegExp)[];
+
   /** Entries older than this are deleted every hour. Default 48. */
   pruneHours?: number;
   /** Queries from this many ms are marked slow. Default 100. */
@@ -92,6 +104,7 @@ export interface ResolvedOptions extends Required<
     | 'pruneHours'
     | 'slowQueryMs'
     | 'recordExceptions'
+    | 'recordHttpClient'
   >
 > {
   raw: TelescopeOptions;

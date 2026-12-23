@@ -8,8 +8,11 @@ import {
   type INestApplication,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import http, { type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import {
+  HIDDEN,
   MemoryStorage,
   PrismaStorage,
   setupTelescope,
@@ -22,6 +25,8 @@ import {
 import { PrismaClient } from './generated/client';
 
 const base = new PrismaClient();
+/** A service outside the app that its handlers call. */
+let outside = '';
 const prisma = base.$extends(telescopeQueries());
 
 @Injectable()
@@ -41,6 +46,12 @@ class ThingsController {
     await prisma.thing.findFirst({ where: { id: 1 } });
     await prisma.thing.findFirst({ where: { id: 2 } });
     return this.things.list();
+  }
+
+  @Get('outside')
+  async callOutside() {
+    const res = await fetch(`${outside}/rates?apiKey=k`);
+    return { status: res.status, body: await res.text() };
   }
 
   @Get('broken')
@@ -98,10 +109,19 @@ const settle = async () => {
 
 describe('Telescope in a Nest app', () => {
   let app: INestApplication;
+  let rates: Server;
 
   beforeAll(async () => {
     await base.thing.deleteMany();
     await base.thing.create({ data: { name: 'one' } });
+    rates = http.createServer((_req, res) => res.end('1.5'));
+    await new Promise<void>((resolve) => rates.listen(0, '127.0.0.1', resolve));
+    outside = `http://127.0.0.1:${(rates.address() as AddressInfo).port}`;
+  });
+
+  afterAll(() => {
+    rates.closeAllConnections();
+    rates.close();
   });
 
   afterEach(async () => {
@@ -217,6 +237,38 @@ describe('Telescope in a Nest app', () => {
       );
       expect(queries[0].preview.fingerprint).not.toBe(
         queries[2].preview.fingerprint,
+      );
+    });
+
+    it('records the HTTP calls a request makes, with the request', async () => {
+      await request(server()).get('/api/things/outside').expect(200);
+      await settle();
+
+      const list = dataOf<{ entries: (Entry & { status: number })[] }>(
+        await authed('/telescope/api/entries?type=http').expect(200),
+      );
+      // Only the app's call: the test's own calls to the app are requests.
+      expect(list.entries).toHaveLength(1);
+      const [call] = list.entries;
+      expect(call).toMatchObject({
+        type: 'http',
+        summary: `GET ${outside}/rates?apiKey=${HIDDEN}`,
+        status: 200,
+        method: 'GET',
+        preview: {
+          method: 'GET',
+          url: `${outside}/rates?apiKey=${HIDDEN}`,
+          host: outside.replace('http://', ''),
+          status: 200,
+          error: null,
+        },
+      });
+
+      const detail = dataOf<{ entry: Entry; batch: Entry[] }>(
+        await authed(`/telescope/api/entries/${call.id}`).expect(200),
+      );
+      expect(detail.batch.map((item) => item.summary)).toContain(
+        'GET /api/things/outside',
       );
     });
 
@@ -385,6 +437,26 @@ describe('Telescope in a Nest app', () => {
       const byType = dataOf<Record<string, number>>(counts);
       expect(byType.request).toBe(1);
       expect(byType.exception).toBeUndefined();
+    });
+  });
+
+  describe('with recordHttpClient off', () => {
+    beforeEach(async () => {
+      app = await appWith({
+        enabled: true,
+        basicAuth: false,
+        recordHttpClient: false,
+      });
+    });
+
+    it('records the request but not the calls it makes', async () => {
+      const server = app.getHttpServer() as never;
+      await request(server).get('/api/things/outside').expect(200);
+      await settle();
+      const counts = await request(server).get('/telescope/api/counts');
+      const byType = dataOf<Record<string, number>>(counts);
+      expect(byType.request).toBe(1);
+      expect(byType.http).toBeUndefined();
     });
   });
 

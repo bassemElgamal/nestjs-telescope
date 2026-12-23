@@ -19,6 +19,7 @@ export function resolveOptions(
     pruneHours: options.pruneHours ?? 48,
     slowQueryMs: options.slowQueryMs ?? 100,
     recordExceptions: options.recordExceptions ?? true,
+    recordHttpClient: options.recordHttpClient ?? true,
     basicAuth:
       options.basicAuth === false ? null : (options.basicAuth ?? fromEnv),
     clientHeaders: {

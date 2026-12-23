@@ -1,6 +1,9 @@
 export const HIDDEN = '********';
 
-/** Request and response headers that are never stored. */
+/**
+ * Request and response headers that are never stored, besides any header
+ * named like a hidden key (such as `api-key` or `token`).
+ */
 export const DEFAULT_HIDDEN_HEADERS = [
   'authorization',
   'proxy-authorization',
@@ -8,8 +11,12 @@ export const DEFAULT_HIDDEN_HEADERS = [
   'set-cookie',
   'x-api-key',
   'x-auth-token',
+  'x-access-token',
   'x-csrf-token',
   'x-xsrf-token',
+  'x-goog-api-key',
+  'x-amz-security-token',
+  'ocp-apim-subscription-key',
 ];
 
 /**
@@ -100,7 +107,9 @@ export class Redactor {
     return Object.fromEntries(
       Object.entries(headers).map(([key, value]) => [
         key,
-        this.headers.has(key.toLowerCase()) ? HIDDEN : value,
+        this.headers.has(key.toLowerCase()) || this.isHiddenKey(key)
+          ? HIDDEN
+          : value,
       ]),
     );
   }

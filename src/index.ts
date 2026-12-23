@@ -38,6 +38,10 @@ export type {
   ExceptionGroup,
 } from './storage/storage';
 export { telescopeQueries, fingerprint } from './watchers/query.watcher';
+export {
+  watchHttpClient,
+  type HttpClientWatchOptions,
+} from './watchers/http-client.watcher';
 export { TelescopeLogger } from './watchers/telescope.logger';
 export { TelescopeExceptionInterceptor } from './watchers/exception.interceptor';
 export { RecordJob } from './watchers/record-job.decorator';

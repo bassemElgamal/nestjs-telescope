@@ -34,6 +34,13 @@
       group: 'Activity',
     },
     {
+      type: 'http',
+      label: 'HTTP calls',
+      path: 'http',
+      icon: 'send',
+      group: 'Activity',
+    },
+    {
       type: 'exception',
       label: 'Exceptions',
       path: 'exceptions',
@@ -76,11 +83,15 @@
       group: 'Messages',
     },
   ];
+  /** A label inside a sentence: "HTTP calls" keeps its capitals. */
+  const lower = (label) =>
+    label.replace(/^(?!HTTP|SMS)\w+/, (w) => w.toLowerCase());
   const BY_PATH = Object.fromEntries(TYPES.map((t) => [t.path, t]));
   const BY_TYPE = Object.fromEntries(TYPES.map((t) => [t.type, t]));
   /** The order of "recorded in the same request": what helps most first. */
   const RELATED_ORDER = [
     'query',
+    'http',
     'exception',
     'log',
     'mail',
@@ -160,6 +171,10 @@
     },
     query: {
       controls: ['minDuration'],
+      sorts: ['newest', 'oldest', 'slowest'],
+    },
+    http: {
+      controls: ['method', 'status', 'minDuration'],
       sorts: ['newest', 'oldest', 'slowest'],
     },
   };
@@ -242,6 +257,7 @@
       'M21 13v1a4 4 0 0 1-4 4H3',
     ],
     terminal: ['m4 17 6-6-6-6', 'M12 19h8'],
+    send: ['M7 17 17 7', 'M7 7h10v10'],
     x: ['M18 6 6 18', 'm6 6 12 12'],
     search: ['c11,11,8', 'm21 21-4.3-4.3'],
     left: ['m15 18-6-6 6-6'],
@@ -553,6 +569,12 @@
     );
   }
 
+  /** An HTTP call's status, or why it got none. */
+  const callStatus = (status, error, onFilter) =>
+    typeof status !== 'number' && error
+      ? h('span', { class: 'badge red', title: error }, 'No response')
+      : statusBadge(status, onFilter);
+
   const jobBadge = (status) =>
     status === 'failed'
       ? h('span', { class: 'badge red' }, 'Failed')
@@ -808,6 +830,29 @@
           ];
         },
         'nowrap',
+      ],
+    ],
+    http: [
+      ['Method', (e) => methodBadge(e.method || e.preview.method), 'nowrap'],
+      [
+        'URL',
+        (e) => h('div', { class: 'truncate' }, e.preview.url || e.summary),
+        'mono',
+      ],
+      [
+        'Status',
+        (e, ctx) =>
+          callStatus(
+            e.status,
+            e.preview.error,
+            ctx.filter && ((value) => ctx.filter({ status: value })),
+          ),
+        'nowrap',
+      ],
+      [
+        'Duration',
+        (e) => durationOf(e.durationMs ?? e.preview.durationMs),
+        'num',
       ],
     ],
     mail: [
@@ -1199,7 +1244,7 @@
       class: 'input',
       type: 'search',
       name: 'search',
-      placeholder: `Search ${type.label.toLowerCase()}…`,
+      placeholder: `Search ${lower(type.label)}…`,
       value: params.get('search') || '',
       'aria-label': 'Search',
     });
@@ -1363,12 +1408,12 @@
           tbody,
           filtered
             ? emptyRow(
-                `No ${type.label.toLowerCase()} match these filters.`,
+                `No ${lower(type.label)} match these filters.`,
                 'Try fewer filters, or clear them.',
                 'search',
               )
             : emptyRow(
-                `No ${type.label.toLowerCase()} recorded yet.`,
+                `No ${lower(type.label)} recorded yet.`,
                 emptyHint(type),
                 type.icon,
               ),
@@ -1464,6 +1509,7 @@
       query:
         'Extend your Prisma client with telescopeQueries(), and every query shows up here.',
       log: 'Use TelescopeLogger as your app logger, and log lines show up here.',
+      http: 'Calls your app makes with fetch, axios or http show up here.',
       mail: 'Call telescope.recordMail() where your app sends email.',
       sms: 'Call telescope.recordSms() where your app sends SMS.',
       notification:
@@ -1846,6 +1892,15 @@
           ['Location', h('span', { class: 'mono' }, c.location)],
           ['Seen', h('span', { 'data-occurrences': '' }, '…')],
         ];
+      case 'http':
+        return [
+          ['Status', callStatus(c.status, c.error)],
+          ['Duration', durationOf(c.durationMs)],
+          ['Host', h('span', { class: 'mono' }, c.host)],
+          c.error
+            ? ['Error', h('span', { class: 'badge red' }, c.error)]
+            : null,
+        ];
       case 'mail':
         return [
           ['To', c.to],
@@ -1990,6 +2045,18 @@
             [
               'HTML source',
               c.html ? () => codeBlock(c.html, { json: false }) : undefined,
+            ],
+          ]),
+        ];
+      case 'http':
+        return [
+          tabbed([
+            ['Request headers', () => codeBlock(c.headers)],
+            [
+              'Response headers',
+              c.responseHeaders
+                ? () => codeBlock(c.responseHeaders)
+                : undefined,
             ],
           ]),
         ];

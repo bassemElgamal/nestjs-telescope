@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { telescope } from './core/telescope';
 import { TELESCOPE_OPTIONS, type ResolvedOptions } from './options';
+import { watchHttpClient } from './watchers/http-client.watcher';
 import type { ListQuery, StoredEntry } from './storage/storage';
 
 const HOUR_MS = 3_600_000;
@@ -31,6 +32,7 @@ const PREVIEW_FIELDS: Record<string, string[]> = {
   mail: ['to', 'subject', 'error'],
   sms: ['to', 'error'],
   notification: ['to', 'type', 'channel'],
+  http: ['method', 'url', 'host', 'status', 'durationMs', 'error'],
   log: ['level', 'context'],
 };
 
@@ -64,9 +66,16 @@ export function presentEntry(row: StoredEntry) {
   };
 }
 
+const portOf = (address: unknown): number | null =>
+  address && typeof address === 'object' && 'port' in address
+    ? Number(address.port)
+    : null;
+
 @Injectable()
 export class TelescopeService implements OnModuleInit, OnModuleDestroy {
   private pruneTimer?: NodeJS.Timeout;
+  private stopHttpClient?: () => void;
+  private server?: { address(): unknown };
 
   constructor(@Inject(TELESCOPE_OPTIONS) readonly options: ResolvedOptions) {}
 
@@ -87,6 +96,11 @@ export class TelescopeService implements OnModuleInit, OnModuleDestroy {
       writer: (entries) => this.storage.write(entries),
     });
     if (!this.enabled) return;
+    if (this.options.recordHttpClient)
+      this.stopHttpClient = watchHttpClient(telescope, {
+        ignoreHosts: this.options.raw.ignoreHosts,
+        ownPort: () => portOf(this.server?.address()),
+      });
     const prune = () =>
       void telescope
         .recordJob('telescope:prune', () => this.prune())
@@ -98,7 +112,14 @@ export class TelescopeService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.pruneTimer);
+    this.stopHttpClient?.();
+    this.stopHttpClient = undefined;
     await telescope.drain();
+  }
+
+  /** The app's own HTTP server: calls to it are requests, not calls out. */
+  useServer(server: { address(): unknown }): void {
+    this.server = server;
   }
 
   /** Deletes entries older than `pruneHours`. */

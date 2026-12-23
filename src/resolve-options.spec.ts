@@ -21,6 +21,7 @@ describe('resolveOptions', () => {
       pruneHours: 48,
       slowQueryMs: 100,
       recordExceptions: true,
+      recordHttpClient: true,
       basicAuth: null,
       clientHeaders: {
         platform: ['x-app-platform', 'x-platform'],

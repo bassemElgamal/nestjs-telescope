@@ -31,6 +31,7 @@ export function setupTelescope(app: INestApplication): void {
   }
   const { options } = service;
   if (!options.enabled) return;
+  service.useServer(app.getHttpServer() as { address(): unknown });
   app.use(
     watchRequests(telescope, {
       ownPath: `/${options.path}`,

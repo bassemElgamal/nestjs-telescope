@@ -11,6 +11,7 @@ export const ENTRY_TYPES = [
   'mail',
   'sms',
   'notification',
+  'http',
 ] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
@@ -162,6 +163,15 @@ export class Telescope {
   /** Runs `fn` with nothing recorded, such as Telescope reading its own entries. */
   mute<T>(fn: () => T): T {
     return this.run(this.mutedBatch(), fn);
+  }
+
+  /**
+   * Runs `fn` as part of `batch`, or outside every batch when there is
+   * none: for watchers whose events arrive in another async context, such as
+   * a response read on a pooled socket that an earlier request opened.
+   */
+  runIn<T>(batch: Batch | undefined, fn: () => T): T {
+    return batch ? this.run(batch, fn) : this.storage.exit(fn);
   }
 
   /** The batch of the request or job running now, if any. */
@@ -370,13 +380,20 @@ export class Telescope {
     const writer = this.writer;
     if (!entries.length || !writer) return;
     const done: Promise<void> = Promise.resolve()
-      .then(() => writer(entries))
+      // Muted, so a storage that calls the network or the database is not
+      // recorded writing entries, which would never end.
+      .then(() => this.mute(() => writer(entries)))
       .then(
         () => undefined,
         (error: unknown) => this.report(error),
       )
       .finally(() => this.pending.delete(done));
     this.pending.add(done);
+  }
+
+  /** For watchers: a failure to record is reported, never thrown. */
+  reportError(error: unknown): void {
+    this.report(error);
   }
 
   /** Reports a recording failure on stderr, at most once a minute. */
